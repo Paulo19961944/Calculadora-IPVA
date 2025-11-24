@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculadora de IPVA - Tabela Fipe</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+    body {
+        background: #0A0F1A;
+        color: #ffffff;
+        padding-top: 40px;
+    }
+
+    .card {
+        background: #131B2C;
+        border: 1px solid #314266;
+        border-radius: 14px;
+        padding: 25px;
+    }
+
+    label {
+        font-weight: 600;
+        color: #e8e8e8;
+    }
+
+    select {
+        background: #0F1624 !important;
+        color: #fff !important;
+        border: 1px solid #2c3e5f !important;
+        padding: 10px !important;
+    }
+
+    select option {
+        background: #0F1624;
+        color: #fff;
+    }
+
+    .btn-primary {
+        background: #3B82F6;
+        border-color: #3B82F6;
+        font-weight: bold;
+        padding: 10px 20px;
+    }
+
+    .btn-danger {
+        background: #EF4444;
+        border-color: #EF4444;
+        padding: 10px 20px;
+        font-weight: bold;
+    }
+
+    #resultado {
+        margin-top: 25px;
+        background: #0F1624;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 20px;
+        font-size: 1.3rem;
+        color: #fff;
+    }
+</style>
+
+</head>
+<body>
+
+<div class="container" style="max-width: 800px;">
+    <div class="card">
+        <h2 class="text-center mb-4 text-white">Calculadora de IPVA - Tabela FIPE</h2>
+
+        <div class="row g-4">
+
+            <div class="col-md-6">
+                <label>Marca da Moto</label>
+                <select id="marca" class="form-select"></select>
+            </div>
+
+            <div class="col-md-6">
+                <label>Modelo da Moto</label>
+                <select id="modelo" class="form-select" disabled></select>
+            </div>
+
+            <div class="col-md-6">
+                <label>Ano da Moto</label>
+                <select id="ano" class="form-select" disabled></select>
+            </div>
+
+            <div class="col-md-6">
+                <label>Estado</label>
+                <select id="estado" class="form-select">
+                    <option value="">Selecione</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="text-center mt-4">
+            <button id="calcular" class="btn btn-primary me-3">Calcular IPVA</button>
+            <button id="limpar" class="btn btn-danger">Limpar Tudo</button>
+        </div>
+
+        <div id="resultado" class="text-center" style="display: none"></div>
+    </div>
+</div>
+
+<script>
+// Aliquotas por estado
+const aliquotas = {
+    "SP": 0.02,
+    "RJ": 0.02,
+    "MG": 0.02,
+    "ES": 0.02,
+    "PR": 0.035,
+    "SC": 0.02,
+    "RS": 0.03,
+    "BA": 0.025,
+    "PE": 0.03,
+    "CE": 0.03,
+    "GO": 0.03,
+    "DF": 0.02,
+};
+
+function carregarEstados() {
+    const select = document.getElementById("estado");
+    Object.keys(aliquotas).forEach(uf => {
+        const op = document.createElement("option");
+        op.value = uf;
+        op.textContent = uf;
+        select.appendChild(op);
+    });
+}
+
+// Carregar marcas FIPE
+async function carregarMarcas() {
+    const res = await fetch("https://parallelum.com.br/fipe/api/v1/motos/marcas");
+    const data = await res.json();
+    const marcaSelect = document.getElementById("marca");
+
+    marcaSelect.innerHTML = '<option value="">Selecione</option>';
+
+    data.forEach(m => {
+        marcaSelect.innerHTML += `<option value="${m.codigo}">${m.nome}</option>`;
+    });
+}
+
+// Ao escolher marca → carregar modelos
+document.getElementById("marca").addEventListener("change", async () => {
+    const marca = document.getElementById("marca").value;
+    const modelo = document.getElementById("modelo");
+    const ano = document.getElementById("ano");
+
+    modelo.innerHTML = "";
+    ano.innerHTML = "";
+    modelo.disabled = true;
+    ano.disabled = true;
+
+    if (!marca) return;
+
+    const res = await fetch(`https://parallelum.com.br/fipe/api/v1/motos/marcas/${marca}/modelos`);
+    const data = await res.json();
+
+    modelo.innerHTML = '<option value="">Selecione</option>';
+    data.modelos.forEach(mod => {
+        modelo.innerHTML += `<option value="${mod.codigo}">${mod.nome}</option>`;
+    });
+
+    modelo.disabled = false;
+});
+
+// Ao escolher modelo → carregar anos
+document.getElementById("modelo").addEventListener("change", async () => {
+    const marca = document.getElementById("marca").value;
+    const modelo = document.getElementById("modelo").value;
+    const ano = document.getElementById("ano");
+
+    ano.innerHTML = "";
+    ano.disabled = true;
+
+    if (!modelo) return;
+
+    const res = await fetch(`https://parallelum.com.br/fipe/api/v1/motos/marcas/${marca}/modelos/${modelo}/anos`);
+    const data = await res.json();
+
+    ano.innerHTML = '<option value="">Selecione</option>';
+    data.forEach(a => {
+        ano.innerHTML += `<option value="${a.codigo}">${a.nome}</option>`;
+    });
+
+    ano.disabled = false;
+});
+
+// Calcular IPVA
+document.getElementById("calcular").addEventListener("click", async () => {
+    const marca = document.getElementById("marca").value;
+    const modelo = document.getElementById("modelo").value;
+    const ano = document.getElementById("ano").value;
+    const estado = document.getElementById("estado").value;
+
+    if (!marca || !modelo || !ano || !estado) {
+        alert("Preencha todos os campos!");
+        return;
+    }
+
+    const url = `https://parallelum.com.br/fipe/api/v1/motos/marcas/${marca}/modelos/${modelo}/anos/${ano}`;
+    const res = await fetch(url);
+    const dados = await res.json();
+
+    const valor = Number(dados.Valor.replace("R$", "").replace(".", "").replace(",", "."));
+    const ipva = valor * aliquotas[estado];
+
+    const resultado = document.getElementById("resultado");
+    resultado.style.display = "block";
+    resultado.innerHTML = `
+        Valor FIPE da Moto: <strong>R$ ${valor.toFixed(2)}</strong><br>
+        Aliquota (${estado}): <strong>${(aliquotas[estado] * 100).toFixed(1)}%</strong><br>
+        IPVA a pagar: <strong style="color:#3B82F6">R$ ${ipva.toFixed(2)}</strong>
+    `;
+});
+
+// Limpar tudo
+document.getElementById("limpar").addEventListener("click", () => {
+    document.getElementById("marca").value = "";
+    document.getElementById("modelo").innerHTML = "";
+    document.getElementById("ano").innerHTML = "";
+    document.getElementById("estado").value = "";
+
+    document.getElementById("modelo").disabled = true;
+    document.getElementById("ano").disabled = true;
+
+    document.getElementById("resultado").style.display = "none";
+});
+
+// Inicializar
+carregarMarcas();
+carregarEstados();
+</script>
+
+</body>
+</html>
